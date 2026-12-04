@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mon journal d’émotions</title>
+<style>
+  :root{--ink:#4a1d0a;--card:rgba(255,248,235,.85);--accent:#e8590c;--accent-soft:#ffd8a8}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(circle at 50% 82%, #fffbe0 0, #ffe566 7%, rgba(255,200,60,.55) 18%, transparent 40%),
+      linear-gradient(180deg,#ffe082 0%,#ffb300 28%,#ff8f1f 55%,#f4511e 82%,#bf360c 100%) fixed;
+    padding:max(16px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));
+  }
+  main{max-width:560px;margin:0 auto}
+  h1{text-align:center;font-size:1.6rem;margin:8px 0 4px}
+  .sub{text-align:center;margin:0 0 16px;opacity:.85}
+  .card{background:var(--card);border-radius:20px;padding:16px;margin-bottom:16px;
+    box-shadow:0 6px 24px rgba(120,40,0,.25);backdrop-filter:blur(6px)}
+  label.date{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:12px}
+  input[type=date],textarea{font:inherit;color:var(--ink);border:2px solid var(--accent-soft);
+    border-radius:12px;padding:8px 10px;background:#fff}
+  textarea{width:100%;min-height:80px;resize:vertical;margin-top:12px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .grid label{cursor:pointer}
+  .grid input{position:absolute;opacity:0;pointer-events:none}
+  .grid span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;
+    border-radius:16px;border:2px solid transparent;background:rgba(255,255,255,.6);
+    font-size:.78rem;text-align:center;transition:.15s}
+  .grid span b{font-size:2rem;font-weight:400;line-height:1.1}
+  .grid input:checked + span{background:var(--accent-soft);border-color:var(--accent);
+    transform:scale(1.05);box-shadow:0 3px 10px rgba(232,89,12,.4)}
+  .grid input:focus-visible + span{outline:3px solid var(--ink)}
+  button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:12px 18px;cursor:pointer}
+  .save{width:100%;margin-top:12px;background:var(--accent);color:#fff}
+  .save:active{transform:scale(.98)}
+  #msg{text-align:center;min-height:1.4em;margin:8px 0 0;font-weight:600}
+  h2{font-size:1.1rem;margin:0 0 10px}
+  .entry{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;
+    padding:10px 0;border-top:1px solid rgba(74,29,10,.15)}
+  .entry:first-of-type{border-top:0}
+  .entry .d{font-weight:700;font-size:.85rem}
+  .entry .e{font-size:1.5rem;line-height:1.3}
+  .entry .n{font-size:.85rem;opacity:.85;margin-top:2px;white-space:pre-wrap}
+  .entry button{background:transparent;padding:4px 8px;font-size:1.1rem}
+  .empty{opacity:.7;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <h1>🌅 Mon journal d’émotions</h1>
+  <p class="sub">Comment te sens-tu aujourd’hui ?</p>
+
+  <section class="card">
+    <label class="date">📅 Date <input type="date" id="date"></label>
+    <div class="grid" id="grid"></div>
+    <textarea id="note" placeholder="Un petit mot sur ta journée (facultatif)…"></textarea>
+    <button class="save" id="save">Enregistrer ma journée</button>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>📖 Mes dernières journées</h2>
+    <div id="history"></div>
+  </section>
+</main>
+
+<script>
+const EMOTIONS = [
+  ["😊","Joyeux"],["🥰","Aimé"],["😌","Serein"],
+  ["🤩","Enthousiaste"],["🥳","Fier"],["🫶","Reconnaissant"],
+  ["🥹","Ému"],["🙃","Mitigé"],["🫠","Épuisé"],
+  ["😴","Fatigué"],["😶‍🌫️","Dans le brouillard"],["🥺","Vulnérable"],
+  ["😢","Triste"],["😰","Anxieux"],["😤","Frustré"],
+  ["😡","En colère"],["🤯","Dépassé"],["😔","Déçu"]
+];
+const KEY = "journal-emotions-v1";
+const $ = id => document.getElementById(id);
+
+function load(){
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; }
+}
+function store(data){
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch(e){ return false; }
+}
+function today(){
+  const d = new Date(), p = n => String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+}
+function esc(s){
+  return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+$("grid").innerHTML = EMOTIONS.map(([e,l]) =>
+  `<label><input type="checkbox" value="${e}"><span><b>${e}</b>${l}</span></label>`).join("");
+
+function fillForm(){
+  const entry = load()[$("date").value];
+  document.querySelectorAll("#grid input").forEach(i => i.checked = !!entry && entry.emojis.includes(i.value));
+  $("note").value = entry ? entry.note : "";
+}
+
+function renderHistory(){
+  const data = load();
+  const days = Object.keys(data).sort().reverse().slice(0,14);
+  $("history").innerHTML = days.length ? days.map(d => {
+    const x = data[d];
+    const date = new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+    return `<div class="entry"><div>
+      <div class="d">${date}</div>
+      <div class="e">${x.emojis.join(" ")}</div>
+      ${x.note ? `<div class="n">${esc(x.note)}</div>` : ""}
+    </div><button data-del="${d}" aria-label="Supprimer">🗑️</button></div>`;
+  }).join("") : `<p class="empty">Rien pour l’instant, ta première journée t’attend 🌤️</p>`;
+}
+
+$("save").onclick = () => {
+  const emojis = [...document.querySelectorAll("#grid input:checked")].map(i => i.value);
+  const date = $("date").value;
+  if(!date) return;
+  if(!emojis.length){ $("msg").textContent = "Coche au moins un emoji 🙂"; return; }
+  const data = load();
+  data[date] = { emojis, note: $("note").value.trim() };
+  $("msg").textContent = store(data) ? "C’est enregistré ✨" : "Impossible d’enregistrer sur ce navigateur";
+  renderHistory();
+};
+
+$("history").onclick = e => {
+  const d = e.target.dataset.del;
+  if(!d) return;
+  const data = load(); delete data[d]; store(data);
+  renderHistory(); fillForm();
+};
+
+$("date").value = today();
+$("date").max = today();
+$("date").onchange = fillForm;
+fillForm(); renderHistory();
+</script>
+</body>
+</html>
